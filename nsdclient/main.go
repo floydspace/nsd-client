@@ -27,8 +27,7 @@ func New(authCookies []*http.Cookie) *NsdClient {
 
 // Login to the nsddata.ru
 func (nsdClient *NsdClient) Login(username string, password string) (authCookies []*http.Cookie, err error) {
-	var token *string
-	token, authCookies, err = getAuthToken()
+	tokenRef, authCookies, err := getAuthToken()
 	if err != nil {
 		return
 	}
@@ -52,7 +51,7 @@ func (nsdClient *NsdClient) Login(username string, password string) (authCookies
 	}
 
 	body := url.Values{
-		"_csrf":               {*token},
+		"_csrf":               {*tokenRef},
 		"LoginForm[username]": {username},
 		"LoginForm[password]": {password},
 	}
@@ -63,6 +62,7 @@ func (nsdClient *NsdClient) Login(username string, password string) (authCookies
 	}
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	req.Header.Set("User-Agent", "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_14_2) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/71.0.3578.98 Safari/537.36")
+
 	res, err := httpClient.Do(req)
 	if err != nil {
 		return
@@ -71,6 +71,7 @@ func (nsdClient *NsdClient) Login(username string, password string) (authCookies
 
 	if res.StatusCode != 200 {
 		err = fmt.Errorf("status code error: %d %s", res.StatusCode, res.Status)
+		return
 	}
 
 	doc, err := goquery.NewDocumentFromReader(res.Body)
@@ -79,8 +80,9 @@ func (nsdClient *NsdClient) Login(username string, password string) (authCookies
 	}
 
 	logoutSelection := doc.Find(".addnav .dropdown-menu [href='/logout']")
-	if logoutSelection == nil {
+	if logoutSelection.Length() == 0 {
 		err = fmt.Errorf("login is failed")
+		return
 	}
 
 	nsdClient.authCookies = authCookies
@@ -108,29 +110,34 @@ func newClient(cookies []*http.Cookie) (*http.Client, error) {
 	}, nil
 }
 
-func getAuthToken() (*string, []*http.Cookie, error) {
+func getAuthToken() (tokenRef *string, cookies []*http.Cookie, err error) {
 	resp, err := http.Get("https://nsddata.ru/ru")
 	if err != nil {
-		return nil, nil, err
+		return
 	}
 	defer resp.Body.Close()
 
 	if resp.StatusCode != 200 {
-		return nil, nil, fmt.Errorf("status code error: %d %s", resp.StatusCode, resp.Status)
+		err = fmt.Errorf("status code error: %d %s", resp.StatusCode, resp.Status)
+		return
 	}
 
 	doc, err := goquery.NewDocumentFromReader(resp.Body)
 	if err != nil {
-		return nil, nil, err
+		return
 	}
 
 	tokenSelection := doc.Find("meta[name='csrf-token']")
 	token, ok := tokenSelection.Attr("content")
 	if !ok {
-		return nil, nil, fmt.Errorf("token is not found")
+		err = fmt.Errorf("token is not found")
+		return
 	}
 
-	return &token, resp.Cookies(), nil
+	tokenRef = &token
+	cookies = resp.Cookies()
+
+	return
 }
 
 func (nsdClient *NsdClient) get(url string) (body io.ReadCloser, err error) {
@@ -138,15 +145,24 @@ func (nsdClient *NsdClient) get(url string) (body io.ReadCloser, err error) {
 	if err != nil {
 		return
 	}
+
 	req, err := http.NewRequest("GET", url, nil)
 	if err != nil {
 		return
 	}
 	req.Header.Set("User-Agent", "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_14_2) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/71.0.3578.98 Safari/537.36")
+
 	res, err := httpClient.Do(req)
 	if err != nil {
 		return
 	}
+
+	if res.StatusCode != 200 {
+		err = fmt.Errorf("status code error: %d %s", res.StatusCode, res.Status)
+		res.Body.Close()
+		return
+	}
+
 	body = res.Body
 
 	return

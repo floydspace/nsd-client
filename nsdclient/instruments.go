@@ -55,7 +55,7 @@ func (nsdClient *NsdClient) FetchInstruments() (instruments []InstrumentItem, er
 		return
 	}
 
-	table := doc.Find("#view_search_rezults table")
+	table := doc.Find("#view_search_rezults table:not(.page_navig)")
 
 	columnIndexMap := make(map[string]int)
 	table.Find("tr[align] th a").Each(func(i int, s *goquery.Selection) {
