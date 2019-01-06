@@ -2,6 +2,7 @@ package nsdclient
 
 import (
 	"fmt"
+	"io"
 	"log"
 	"net/http"
 	"net/http/cookiejar"
@@ -130,4 +131,23 @@ func getAuthToken() (*string, []*http.Cookie, error) {
 	}
 
 	return &token, resp.Cookies(), nil
+}
+
+func (nsdClient *NsdClient) get(url string) (body io.ReadCloser, err error) {
+	httpClient, err := newClient(nsdClient.authCookies)
+	if err != nil {
+		return
+	}
+	req, err := http.NewRequest("GET", url, nil)
+	if err != nil {
+		return
+	}
+	req.Header.Set("User-Agent", "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_14_2) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/71.0.3578.98 Safari/537.36")
+	res, err := httpClient.Do(req)
+	if err != nil {
+		return
+	}
+	body = res.Body
+
+	return
 }
