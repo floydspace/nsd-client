@@ -35,7 +35,19 @@ func main() {
 		log.Fatalf("unable to login, %v", err.Error())
 	}
 
-	nc.GetInstruments()
+	// securities, err := nc.FetchInstruments()
+	// if err != nil {
+	// 	log.Fatalf("unable to fetch securities, %v", err.Error())
+	// }
+
+	// log.Printf("%+v", securities)
+
+	companies, err := nc.FetchCompanies()
+	if err != nil {
+		log.Fatalf("unable to fetch companies, %v", err.Error())
+	}
+
+	log.Printf("%+v", companies)
 
 	// cookiesBytes, _ := json.Marshal(authCookies)
 	// cookiesReader := bytes.NewReader(cookiesBytes)

@@ -22,11 +22,11 @@ const (
 	currency        = "currency_code"
 )
 
-var securitiesListURL = fmt.Sprintf("https://nsddata.ru/ru/disc/sec?set_column_%s=on&set_column_%s=on&set_column_%s=on&set_column_%s=on&set_column_%s=on&set_column_%s=on&set_column_%s=on&set_column_%s=on&set_column_%s=on&set_column_%s=on&view_all_records=1",
+var instrumentsListURL = fmt.Sprintf("https://nsddata.ru/ru/disc/sec?set_column_%s=on&set_column_%s=on&set_column_%s=on&set_column_%s=on&set_column_%s=on&set_column_%s=on&set_column_%s=on&set_column_%s=on&set_column_%s=on&set_column_%s=on&view_all_records=1",
 	code, issuerShortName, isin, instrType, regNumber, status, isForQualOnly, dateFrom, dateTo, currency)
 
-// SecurityItem is a NSD security model representation.
-type SecurityItem struct {
+// InstrumentItem is a NSD instrument model representation.
+type InstrumentItem struct {
 	ID              int
 	URL             string
 	Code            string
@@ -42,9 +42,9 @@ type SecurityItem struct {
 	Currency        string
 }
 
-// GetInstruments function fetches the list of all NSD instruments.
-func (nsdClient *NsdClient) GetInstruments() {
-	resp, err := nsdClient.get(securitiesListURL)
+// FetchInstruments function fetches the list of all NSD instruments.
+func (nsdClient *NsdClient) FetchInstruments() (instruments []InstrumentItem, err error) {
+	resp, err := nsdClient.get(instrumentsListURL)
 	if err != nil {
 		return
 	}
@@ -66,12 +66,16 @@ func (nsdClient *NsdClient) GetInstruments() {
 		}
 	})
 
-	table.Find("tr:not([align]):not([style])").Each(func(i int, s *goquery.Selection) {
+	dataRows := table.Find("tr:not([align]):not([style])")
+
+	instruments = make([]InstrumentItem, dataRows.Length())
+
+	dataRows.Each(func(i int, s *goquery.Selection) {
 		col := s.Find("td")
 		href, _ := s.Find("td a").Attr("href")
 		secURL, _ := url.Parse(fmt.Sprintf("https://nsddata.ru/ru/disc/sec%s", href))
 		id, _ := strconv.Atoi(secURL.Query().Get("id"))
-		sec := &SecurityItem{
+		instruments[i] = InstrumentItem{
 			ID:              id,
 			URL:             secURL.String(),
 			InstrTypeSlug:   secURL.Query().Get("type"),
@@ -86,8 +90,6 @@ func (nsdClient *NsdClient) GetInstruments() {
 			DateTo:          col.Eq(columnIndexMap[dateTo]).Text(),
 			Currency:        col.Eq(columnIndexMap[currency]).Text(),
 		}
-		fmt.Printf("Review %d: %+v\n", i, sec)
-		sec = nil
 	})
 
 	return
