@@ -57,7 +57,7 @@ type CompanyItem struct {
 }
 
 // FetchCompanies function fetches the list of all NSD instruments.
-func (nsdClient *NsdClient) FetchCompanies() (companies []CompanyItem, err error) {
+func (nsdClient *NsdClient) FetchCompanies() (companies []CompanyItem, isLogout bool, err error) {
 	resp, err := nsdClient.get(companiesListURL)
 	if err != nil {
 		return
@@ -66,6 +66,11 @@ func (nsdClient *NsdClient) FetchCompanies() (companies []CompanyItem, err error
 
 	doc, err := goquery.NewDocumentFromReader(resp)
 	if err != nil {
+		return
+	}
+
+	if verifyAuthentication(doc) != nil {
+		isLogout = true
 		return
 	}
 

@@ -43,7 +43,7 @@ type InstrumentItem struct {
 }
 
 // FetchInstruments function fetches the list of all NSD instruments.
-func (nsdClient *NsdClient) FetchInstruments() (instruments []InstrumentItem, err error) {
+func (nsdClient *NsdClient) FetchInstruments() (instruments []InstrumentItem, isLogout bool, err error) {
 	resp, err := nsdClient.get(instrumentsListURL)
 	if err != nil {
 		return
@@ -52,6 +52,11 @@ func (nsdClient *NsdClient) FetchInstruments() (instruments []InstrumentItem, er
 
 	doc, err := goquery.NewDocumentFromReader(resp)
 	if err != nil {
+		return
+	}
+
+	if verifyAuthentication(doc) != nil {
+		isLogout = true
 		return
 	}
 

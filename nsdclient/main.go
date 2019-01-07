@@ -32,19 +32,6 @@ func (nsdClient *NsdClient) Login(username string, password string) (authCookies
 		return
 	}
 
-	// cookiesBytes, _ := json.Marshal(nsdClient.authCookies)
-	// cookiesJson := string(cookiesBytes)
-	// log.Print(cookiesJson)
-
-	// cookiesBytes1 := []byte(cookiesJson)
-
-	// var dat []*http.Cookie
-
-	// if err := json.Unmarshal(cookiesBytes1, &dat); err != nil {
-	// 	panic(err)
-	// }
-	// fmt.Println(dat)
-
 	httpClient, err := newClient(authCookies)
 	if err != nil {
 		return
@@ -79,9 +66,8 @@ func (nsdClient *NsdClient) Login(username string, password string) (authCookies
 		return
 	}
 
-	logoutSelection := doc.Find(".addnav .dropdown-menu [href='/logout']")
-	if logoutSelection.Length() == 0 {
-		err = fmt.Errorf("login is failed")
+	err = verifyAuthentication(doc)
+	if err != nil {
 		return
 	}
 
@@ -166,4 +152,13 @@ func (nsdClient *NsdClient) get(url string) (body io.ReadCloser, err error) {
 	body = res.Body
 
 	return
+}
+
+func verifyAuthentication(doc *goquery.Document) error {
+	logoutSelection := doc.Find(".addnav .dropdown-menu [href='/logout']")
+	if logoutSelection.Length() == 0 {
+		return fmt.Errorf("login is failed")
+	}
+
+	return nil
 }

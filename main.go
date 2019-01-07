@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"log"
 	"net/http"
@@ -30,11 +31,6 @@ func main() {
 
 	nc := nsdclient.New(authCookies)
 
-	authCookies, err = nc.Login(os.Getenv("NSD_USERNAME"), os.Getenv("NSD_PASSWORD"))
-	if err != nil {
-		log.Fatalf("unable to login, %v", err.Error())
-	}
-
 	// securities, err := nc.FetchInstruments()
 	// if err != nil {
 	// 	log.Fatalf("unable to fetch securities, %v", err.Error())
@@ -42,23 +38,30 @@ func main() {
 
 	// log.Printf("%+v", securities)
 
-	companies, err := nc.FetchCompanies()
-	if err != nil {
-		log.Fatalf("unable to fetch companies, %v", err.Error())
+	var companies []nsdclient.CompanyItem
+	var isLogout bool
+	var attempt int
+	for ; attempt < 3; attempt++ {
+		log.Printf("attempt N %v", attempt)
+		companies, isLogout, err = nc.FetchCompanies()
+		if isLogout {
+			authCookies, err := nc.Login(os.Getenv("NSD_USERNAME"), os.Getenv("NSD_PASSWORD"))
+			if err != nil {
+				log.Fatalf("unable to login, %v", err.Error())
+			}
+			err = putCookiesToS3(cfg, authCookies)
+			if err != nil {
+				log.Fatalf("unable to put cookies to S3, %v", err.Error())
+			}
+			continue
+		}
+		if err != nil {
+			log.Fatalf("unable to fetch companies, %v", err.Error())
+		}
+		break
 	}
 
-	log.Printf("%+v", companies)
-
-	// cookiesBytes, _ := json.Marshal(authCookies)
-	// cookiesReader := bytes.NewReader(cookiesBytes)
-
-	// uploader := s3manager.NewUploader(cfg)
-
-	// uploader.Upload(&s3manager.UploadInput{
-	// 	Bucket: aws.String("nsdclient"),
-	// 	Key:    aws.String("auth_cookies.json"),
-	// 	Body:   cookiesReader,
-	// })
+	log.Printf("%v", len(companies))
 
 	// svc := dynamodb.New(cfg)
 
@@ -129,9 +132,8 @@ func main() {
 func fetchCookiesFromS3(cfg aws.Config) (authCookies []*http.Cookie, err error) {
 	cookiesBuffer := &aws.WriteAtBuffer{}
 
-	downloader := s3manager.NewDownloader(cfg)
-	_, err = downloader.Download(cookiesBuffer, &s3.GetObjectInput{
-		Bucket: aws.String("nsdclient"),
+	_, err = s3manager.NewDownloader(cfg).Download(cookiesBuffer, &s3.GetObjectInput{
+		Bucket: aws.String(os.Getenv("S3_BUCKET")),
 		Key:    aws.String("auth_cookies.json"),
 	})
 	if err != nil {
@@ -139,5 +141,17 @@ func fetchCookiesFromS3(cfg aws.Config) (authCookies []*http.Cookie, err error) 
 	}
 
 	err = json.Unmarshal(cookiesBuffer.Bytes(), &authCookies)
+	return
+}
+
+func putCookiesToS3(cfg aws.Config, authCookies []*http.Cookie) (err error) {
+	cookiesBytes, _ := json.Marshal(authCookies)
+
+	_, err = s3manager.NewUploader(cfg).Upload(&s3manager.UploadInput{
+		Bucket: aws.String(os.Getenv("S3_BUCKET")),
+		Key:    aws.String("auth_cookies.json"),
+		Body:   bytes.NewReader(cookiesBytes),
+	})
+
 	return
 }
