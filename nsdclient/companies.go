@@ -58,6 +58,10 @@ type CompanyItem struct {
 
 // FetchCompanies function fetches the list of all NSD instruments.
 func (nsdClient *NsdClient) FetchCompanies() (companies []CompanyItem, isLogout bool, err error) {
+	if !nsdClient.hasToken() {
+		isLogout = true
+		return
+	}
 	resp, err := nsdClient.get(companiesListURL)
 	if err != nil {
 		return

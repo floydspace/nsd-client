@@ -2,12 +2,15 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"log"
 	"net/http"
 	"os"
 
 	"./nsdclient"
+	"github.com/aws/aws-lambda-go/events"
+	"github.com/aws/aws-lambda-go/lambda"
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/aws/external"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
@@ -16,6 +19,11 @@ import (
 )
 
 func main() {
+	lambda.Start(Handler)
+}
+
+// Handler is our lambda handler invoked by the `lambda.Start` function call
+func Handler(ctx context.Context) (events.APIGatewayProxyResponse, error) {
 	godotenv.Load(".env.local")
 	godotenv.Load()
 
@@ -25,9 +33,9 @@ func main() {
 	}
 
 	authCookies, err := fetchCookiesFromS3(cfg)
-	if err != nil {
-		log.Fatalf("unable to fetch cookies from S3, %v", err.Error())
-	}
+	// if err != nil {
+	// 	log.Fatalf("unable to fetch cookies from S3, %v", err.Error())
+	// }
 
 	nc := nsdclient.New(authCookies)
 
@@ -127,6 +135,10 @@ func main() {
 	// }
 
 	// fmt.Println(string(result))
+
+	return events.APIGatewayProxyResponse{
+		StatusCode: 200,
+	}, nil
 }
 
 func fetchCookiesFromS3(cfg aws.Config) (authCookies []*http.Cookie, err error) {

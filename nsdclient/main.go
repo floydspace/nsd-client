@@ -77,6 +77,10 @@ func (nsdClient *NsdClient) Login(username string, password string) (authCookies
 	return
 }
 
+func (nsdClient *NsdClient) hasToken() bool {
+	return nsdClient.authCookies != nil && len(nsdClient.authCookies) > 0
+}
+
 func newClient(cookies []*http.Cookie) (*http.Client, error) {
 	cookieJar, err := cookiejar.New(nil)
 	if err != nil {
