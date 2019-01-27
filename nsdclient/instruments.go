@@ -43,8 +43,8 @@ type InstrumentItem struct {
 }
 
 // FetchInstruments function fetches the list of all NSD instruments.
-func (nsdClient *NsdClient) FetchInstruments() (instruments []InstrumentItem, isLogout bool, err error) {
-	resp, err := nsdClient.get(instrumentsListURL)
+func (nsdClient *NsdClient) FetchInstruments(term *string) (instruments []InstrumentItem, isLogout bool, err error) {
+	resp, err := nsdClient.get(instrumentsListURL + "&issuer=" + *term) //+"&register_organ0=1&register_num_str=RU000A0JTN43")
 	if err != nil {
 		return
 	}
