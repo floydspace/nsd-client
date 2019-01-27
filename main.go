@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"log"
 	"net/http"
 	"os"
 
@@ -15,7 +14,9 @@ import (
 	"github.com/aws/aws-sdk-go-v2/aws/external"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 	"github.com/aws/aws-sdk-go-v2/service/s3/s3manager"
+	tgbotapi "github.com/go-telegram-bot-api/telegram-bot-api"
 	"github.com/joho/godotenv"
+	log "github.com/sirupsen/logrus"
 )
 
 func main() {
@@ -23,9 +24,32 @@ func main() {
 }
 
 // Handler is our lambda handler invoked by the `lambda.Start` function call
-func Handler(ctx context.Context) (events.APIGatewayProxyResponse, error) {
+func Handler(ctx context.Context, event events.APIGatewayProxyRequest) (response events.APIGatewayProxyResponse, _ error) {
 	godotenv.Load(".env.local")
 	godotenv.Load()
+
+	// Provide success response by default due to avoid telegram retry request
+	response = events.APIGatewayProxyResponse{
+		StatusCode: 200,
+		Body:       "ok",
+	}
+
+	update, err := parseTgbotBody(event.Body)
+	if err != nil {
+		log.Errorf("unable to parse body, %v", err)
+		return
+	}
+
+	if update.Message == nil {
+		response.Body = "no message, ignore"
+		return
+	}
+
+	bot, err := tgbotapi.NewBotAPI(os.Getenv("TGBOT_API_TOKEN"))
+	if err != nil {
+		log.Errorf("unable to instantinate a bot, %v", err)
+		return
+	}
 
 	cfg, err := external.LoadDefaultAWSConfig(external.WithSharedConfigProfile("personal"))
 	if err != nil {
@@ -71,74 +95,22 @@ func Handler(ctx context.Context) (events.APIGatewayProxyResponse, error) {
 
 	log.Printf("%v", len(companies))
 
-	// svc := dynamodb.New(cfg)
+	msg := tgbotapi.NewMessage(update.Message.Chat.ID, update.Message.Text)
+	msg.ReplyToMessageID = update.Message.MessageID
 
-	// Build the request with its input parameters
-	// req := svc.GetItemRequest(&dynamodb.GetItemInput{
-	// 	TableName: aws.String("Instruments"),
-	// 	Key: map[string]dynamodb.AttributeValue{
-	// 		"ISIN": {
-	// 			S: aws.String("RU0009029540"),
-	// 		},
-	// 	},
-	// })
+	_, err = bot.Send(msg)
+	if err != nil {
+		log.Errorf("unable to send a message, %v", err)
+		return
+	}
 
-	// av, err := dynamodbattribute.MarshalMap(authCookies)
-	// if err != nil {
-	// 	panic("Got error marshalling map: " + err.Error())
-	// }
+	return
+}
 
-	// // Create item in table Movies
-	// input := &dynamodb.PutItemInput{
-	// 	Item:      av,
-	// 	TableName: aws.String("Auth"),
-	// }
-
-	// req := svc.PutItemRequest(input)
-
-	// // Send the request, and get the response or error back
-	// resp, err := req.Send()
-	// if err != nil {
-	// 	panic("failed to put item, " + err.Error())
-	// }
-
-	// fmt.Println("Response", resp)
-
-	// nsdClient := newNsdClient(cookies)
-
-	// body := url.Values{
-	// 	"_csrf":               {token},
-	// 	"LoginForm[username]": {os.Getenv("NSD_USERNAME")},
-	// 	"LoginForm[password]": {os.Getenv("NSD_PASSWORD")},
-	// }
-
-	// req, err := http.NewRequest("POST", "https://nsddata.ru/ru", strings.NewReader(body.Encode()))
-	// if err != nil {
-	// 	log.Fatal(err)
-	// }
-	// req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	// req.Header.Set("User-Agent", "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_14_2) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/71.0.3578.98 Safari/537.36")
-	// res, err := nsdClient.Do(req)
-
-	// if err != nil {
-	// 	log.Fatal(err)
-	// }
-	// defer res.Body.Close()
-
-	// if res.StatusCode != 200 {
-	// 	log.Fatalf("status code error: %d %s", res.StatusCode, res.Status)
-	// }
-
-	// result, err := ioutil.ReadAll(res.Body)
-	// if err != nil {
-	// 	log.Fatal(err)
-	// }
-
-	// fmt.Println(string(result))
-
-	return events.APIGatewayProxyResponse{
-		StatusCode: 200,
-	}, nil
+func parseTgbotBody(body string) (update tgbotapi.Update, err error) {
+	log.Info(body)
+	err = json.Unmarshal([]byte(body), &update)
+	return
 }
 
 func fetchCookiesFromS3(cfg aws.Config) (authCookies []*http.Cookie, err error) {
