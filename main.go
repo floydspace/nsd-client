@@ -52,7 +52,7 @@ func Handler(ctx context.Context, event events.APIGatewayProxyRequest) (response
 		return
 	}
 
-	cfg, err := external.LoadDefaultAWSConfig(external.WithSharedConfigProfile("personal"))
+	cfg, err := external.LoadDefaultAWSConfig(external.WithSharedConfigProfile("default"))
 	if err != nil {
 		log.Errorf("unable to load SDK config, %v", err.Error())
 		return
@@ -84,7 +84,7 @@ func Handler(ctx context.Context, event events.APIGatewayProxyRequest) (response
 	tg.AddCommandHandler("search", func(update tgbotapi.Update) *tgbotapi.MessageConfig {
 		args := update.Message.CommandArguments()
 
-		text := "Результаты поиска:"
+		text := "Найденные ценные бумаги:"
 		msg := tgbotapi.NewMessage(update.Message.Chat.ID, text)
 		if len(args) > 2 {
 			var instruments []nsdclient.InstrumentItem
@@ -116,7 +116,54 @@ func Handler(ctx context.Context, event events.APIGatewayProxyRequest) (response
 			var rows [][]tgbotapi.InlineKeyboardButton
 			for _, instrument := range instruments {
 				rows = append(rows, tgbotapi.NewInlineKeyboardRow(
-					tgbotapi.NewInlineKeyboardButtonData(instrument.IssuerShortName, strconv.Itoa(instrument.ID)),
+					tgbotapi.NewInlineKeyboardButtonData(instrument.InstrumentName, strconv.Itoa(instrument.ID)),
+				))
+			}
+
+			msg.ReplyMarkup = tgbotapi.NewInlineKeyboardMarkup(rows...)
+		} else {
+			msg.Text = "Введи не менее 3 символов для поиска."
+		}
+
+		return &msg
+	})
+
+	tg.AddCommandHandler("search", func(update tgbotapi.Update) *tgbotapi.MessageConfig {
+		args := update.Message.CommandArguments()
+
+		text := "Найденные эмитенты:"
+		msg := tgbotapi.NewMessage(update.Message.Chat.ID, text)
+		if len(args) > 2 {
+			var companies []nsdclient.CompanyItem
+			var isLogout bool
+			var attempt int
+			for ; attempt < 3; attempt++ {
+				log.Debugf("attempt N %v", attempt)
+				companies, isLogout, err = nc.FetchCompanies(&args)
+				if isLogout {
+					authCookies, err := nc.Login(os.Getenv("NSD_USERNAME"), os.Getenv("NSD_PASSWORD"))
+					if err != nil {
+						log.Errorf("unable to login, %v", err.Error())
+						return nil
+					}
+					err = putCookiesToS3(cfg, authCookies)
+					if err != nil {
+						log.Errorf("unable to put cookies to S3, %v", err.Error())
+						return nil
+					}
+					continue
+				}
+				if err != nil {
+					log.Errorf("unable to fetch instruments, %v", err.Error())
+					return nil
+				}
+				break
+			}
+
+			var rows [][]tgbotapi.InlineKeyboardButton
+			for _, company := range companies {
+				rows = append(rows, tgbotapi.NewInlineKeyboardRow(
+					tgbotapi.NewInlineKeyboardButtonData(company.ShortNameNoLegal, strconv.Itoa(company.ID)),
 				))
 			}
 
@@ -130,55 +177,8 @@ func Handler(ctx context.Context, event events.APIGatewayProxyRequest) (response
 
 	ok = tg.HandleCommand()
 	if !ok {
-		return
+		log.Error("unable to handle command")
 	}
-
-	// // securities, err := nc.FetchInstruments()
-	// // if err != nil {
-	// // 	log.Fatalf("unable to fetch securities, %v", err.Error())
-	// // }
-
-	// // log.Printf("%+v", securities)
-
-	// var companies []nsdclient.CompanyItem
-	// var isLogout bool
-	// var attempt int
-	// for ; attempt < 3; attempt++ {
-	// 	log.Printf("attempt N %v", attempt)
-	// 	companies, isLogout, err = nc.FetchCompanies()
-	// 	if isLogout {
-	// 		authCookies, err := nc.Login(os.Getenv("NSD_USERNAME"), os.Getenv("NSD_PASSWORD"))
-	// 		if err != nil {
-	// 			log.Fatalf("unable to login, %v", err.Error())
-	// 		}
-	// 		err = putCookiesToS3(cfg, authCookies)
-	// 		if err != nil {
-	// 			log.Fatalf("unable to put cookies to S3, %v", err.Error())
-	// 		}
-	// 		continue
-	// 	}
-	// 	if err != nil {
-	// 		log.Fatalf("unable to fetch companies, %v", err.Error())
-	// 	}
-	// 	break
-	// }
-
-	// log.Printf("%v", len(companies))
-
-	// text := fmt.Sprintf("Привет, %s. Выбери действие:", update.Message.From.String())
-
-	// msg := tgbotapi.NewMessage(update.Message.Chat.ID, text)
-
-	// msg.ReplyMarkup = tgbotapi.NewReplyKeyboard(
-	// 	tgbotapi.NewKeyboardButtonRow(
-	// 		tgbotapi.NewKeyboardButton("Test"),
-	// 	),
-	// )
-
-	// _, err = bot.Send(msg)
-	// if err != nil {
-	// 	log.Errorf("unable to send a message, %v", err)
-	// }
 
 	return
 }

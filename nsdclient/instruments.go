@@ -5,6 +5,7 @@ import (
 	"net/url"
 	"regexp"
 	"strconv"
+	"strings"
 
 	"github.com/PuerkitoBio/goquery"
 )
@@ -31,6 +32,7 @@ type InstrumentItem struct {
 	URL             string
 	Code            string
 	IssuerShortName string
+	InstrumentName  string
 	Isin            string
 	InstrTypeSlug   string
 	InstrType       string
@@ -44,6 +46,10 @@ type InstrumentItem struct {
 
 // FetchInstruments function fetches the list of all NSD instruments.
 func (nsdClient *NsdClient) FetchInstruments(term *string) (instruments []InstrumentItem, isLogout bool, err error) {
+	if !nsdClient.hasToken() {
+		isLogout = true
+		return
+	}
 	resp, err := nsdClient.get(instrumentsListURL + "&issuer=" + *term) //+"&register_organ0=1&register_num_str=RU000A0JTN43")
 	if err != nil {
 		return
@@ -80,12 +86,20 @@ func (nsdClient *NsdClient) FetchInstruments(term *string) (instruments []Instru
 		href, _ := s.Find("td a").Attr("href")
 		secURL, _ := url.Parse(fmt.Sprintf("https://nsddata.ru/ru/disc/sec%s", href))
 		id, _ := strconv.Atoi(secURL.Query().Get("id"))
+		issuerShortName := col.Eq(columnIndexMap[issuerShortName]).Text()
+		useless := []string{"ОАО", "АО", "ЗАО", "ПАО", "ООО", "(ОАО)", "(АО)", "(ЗАО)", "(ПАО)", "(ООО)"}
+		instrumentName := strings.Join(filter(strings.FieldsFunc(issuerShortName, func(r rune) bool {
+			return r == ' ' || r == '"'
+		}), func(s string) bool {
+			return !contains(useless, s)
+		}), " ")
 		instruments[i] = InstrumentItem{
 			ID:              id,
 			URL:             secURL.String(),
 			InstrTypeSlug:   secURL.Query().Get("type"),
 			Code:            col.Eq(columnIndexMap[code]).Text(),
-			IssuerShortName: col.Eq(columnIndexMap[issuerShortName]).Text(),
+			IssuerShortName: issuerShortName,
+			InstrumentName:  instrumentName,
 			Isin:            col.Eq(columnIndexMap[isin]).Text(),
 			InstrType:       col.Eq(columnIndexMap[instrType]).Text(),
 			RegNumber:       col.Eq(columnIndexMap[regNumber]).Text(),
@@ -98,4 +112,22 @@ func (nsdClient *NsdClient) FetchInstruments(term *string) (instruments []Instru
 	})
 
 	return
+}
+
+func filter(ss []string, test func(string) bool) (ret []string) {
+	for _, s := range ss {
+		if test(s) {
+			ret = append(ret, s)
+		}
+	}
+	return
+}
+
+func contains(a []string, x string) bool {
+	for _, n := range a {
+		if x == n {
+			return true
+		}
+	}
+	return false
 }

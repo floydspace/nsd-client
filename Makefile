@@ -8,3 +8,6 @@ clean:
 
 deploy: clean build
 	sls deploy --verbose --env local
+
+test:
+	~/go/bin/godotenv -f .env.local go test -count=1

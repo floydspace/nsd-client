@@ -24,7 +24,6 @@ provider:
   versionFunctions: false
   stage: dev
   region: eu-central-1
-  profile: personal
   apiKeys:
     - mainkey
 

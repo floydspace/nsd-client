@@ -13,7 +13,7 @@ import (
 type TgHelper struct {
 	bot             *tgbotapi.BotAPI
 	Update          tgbotapi.Update
-	commandHandlers map[string](func(update tgbotapi.Update) *tgbotapi.MessageConfig)
+	commandHandlers map[string]([]func(update tgbotapi.Update) *tgbotapi.MessageConfig)
 }
 
 // New TgHelper instance.
@@ -27,13 +27,14 @@ func New(payload string) (instance *TgHelper, ok bool) {
 
 	bot, err := tgbotapi.NewBotAPI(os.Getenv("TGBOT_API_TOKEN"))
 	if err != nil {
+		log.Errorf("unable to create a new bot, %v", err)
 		return
 	}
 
 	instance = &TgHelper{
 		bot:             bot,
 		Update:          update,
-		commandHandlers: make(map[string](func(update tgbotapi.Update) *tgbotapi.MessageConfig)),
+		commandHandlers: make(map[string]([]func(update tgbotapi.Update) *tgbotapi.MessageConfig)),
 	}
 	ok = true
 	return
@@ -57,7 +58,7 @@ func (helper *TgHelper) SendStartResponse() (err error) {
 
 // AddCommandHandler adds a command collback to the map.
 func (helper *TgHelper) AddCommandHandler(commandName string, callback func(update tgbotapi.Update) *tgbotapi.MessageConfig) {
-	helper.commandHandlers[commandName] = callback
+	helper.commandHandlers[commandName] = append(helper.commandHandlers[commandName], callback)
 }
 
 // HandleCommand handles command collback.
@@ -65,13 +66,28 @@ func (helper *TgHelper) HandleCommand() bool {
 	commandName := helper.Update.Message.Command()
 	if len(commandName) > 0 {
 		log.Info(commandName)
-		msg := helper.commandHandlers[commandName](helper.Update)
-		_, err := helper.bot.Send(*msg)
-		if err != nil {
-			log.Errorf("unable to send '%v' command response: %v", commandName, err)
-			return false
+		commands, exists := helper.commandHandlers[commandName]
+		if exists {
+			msgCh := make(chan *tgbotapi.MessageConfig)
+			counter := 0
+			for _, fn := range commands {
+				counter++
+				go func(command func(update tgbotapi.Update) *tgbotapi.MessageConfig) {
+					msgCh <- command(helper.Update)
+					counter--
+					if counter == 0 {
+						close(msgCh)
+					}
+				}(fn)
+			}
+			for msg := range msgCh {
+				_, err := helper.bot.Send(*msg)
+				if err != nil {
+					log.Errorf("unable to send '%v' command response: %v", commandName, err)
+					return false
+				}
+			}
 		}
-		return true
 	}
 	return true
 }
