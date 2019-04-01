@@ -9,8 +9,8 @@ import (
 	"os"
 	"strconv"
 
-	"./nsdclient"
-	"./tghelper"
+	"bitbucket.org/VictorKorzunin/nsd-client-bot/nsdclient"
+	"bitbucket.org/VictorKorzunin/nsd-client-bot/tghelper"
 	"github.com/aws/aws-lambda-go/events"
 	"github.com/aws/aws-lambda-go/lambda"
 	"github.com/aws/aws-sdk-go-v2/aws"

@@ -19,4 +19,5 @@ bin
 
 debug
 node_modules
+vendor
 .env.local
