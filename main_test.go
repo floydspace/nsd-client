@@ -10,15 +10,18 @@ import (
 )
 
 func TestApp(t *testing.T) {
-	response, err := golambdainvoke.Run(8001, events.APIGatewayProxyRequest{
-		Body: `{
-			"message": {
-				"chat": { "id": 391551269 },
-				"from": { "is_bot": false, "username": "Test User" },
-				"text": "/search кольцо", 
-				"entities": [{"type": "bot_command", "offset": 0, "length": 7}]
-			}
-		}`,
+	response, err := golambdainvoke.Run(golambdainvoke.Input{
+		Port: 8001,
+		Payload: events.APIGatewayProxyRequest{
+			Body: `{
+				"message": {
+					"chat": { "id": 391551269 },
+					"from": { "is_bot": false, "username": "Test User" },
+					"text": "/search кольцо", 
+					"entities": [{"type": "bot_command", "offset": 0, "length": 7}]
+				}
+			}`,
+		},
 	})
 	if err != nil {
 		log.Println(err)

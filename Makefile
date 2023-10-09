@@ -1,6 +1,5 @@
 .PHONY: build
 build:
-	dep ensure -v
 	env GOOS=linux go build -ldflags="-s -w" -o bin/main main.go
 
 .PHONY: clean
@@ -14,7 +13,3 @@ deploy: clean build
 .PHONY: test
 test:
 	~/go/bin/godotenv -f .env.local go test -count=1
-
-.PHONY: depmap
-depmap:
-	dep status -dot | dot -T png | open -f -a /Applications/Preview.app

@@ -1,6 +1,7 @@
 package nsdclient
 
 import (
+	"bytes"
 	"fmt"
 	"io"
 	"log"
@@ -27,7 +28,7 @@ func New(authCookies []*http.Cookie) *NsdClient {
 
 // Login to the nsddata.ru
 func (nsdClient *NsdClient) Login(username string, password string) (authCookies []*http.Cookie, err error) {
-	tokenRef, authCookies, err := getAuthToken()
+	tokenRef, authURLRef, authCookies, err := getAuthToken()
 	if err != nil {
 		return
 	}
@@ -38,12 +39,12 @@ func (nsdClient *NsdClient) Login(username string, password string) (authCookies
 	}
 
 	body := url.Values{
-		"_csrf":               {*tokenRef},
-		"LoginForm[username]": {username},
-		"LoginForm[password]": {password},
+		"credentials": {username},
+		"password":    {password},
+		"CSRF":        {*tokenRef},
 	}
 
-	req, err := http.NewRequest("POST", "https://nsddata.ru/ru", strings.NewReader(body.Encode()))
+	req, err := http.NewRequest("POST", *authURLRef, strings.NewReader(body.Encode()))
 	if err != nil {
 		return
 	}
@@ -57,7 +58,10 @@ func (nsdClient *NsdClient) Login(username string, password string) (authCookies
 	defer res.Body.Close()
 
 	if res.StatusCode != 200 {
-		err = fmt.Errorf("status code error: %d %s", res.StatusCode, res.Status)
+		buf := new(bytes.Buffer)
+		buf.ReadFrom(res.Body)
+		message := buf.String()
+		err = fmt.Errorf("status code error: %d %s", res.StatusCode, message)
 		return
 	}
 
@@ -100,8 +104,8 @@ func newClient(cookies []*http.Cookie) (*http.Client, error) {
 	}, nil
 }
 
-func getAuthToken() (tokenRef *string, cookies []*http.Cookie, err error) {
-	resp, err := http.Get("https://nsddata.ru/ru")
+func getAuthToken() (tokenRef *string, authURLRef *string, cookies []*http.Cookie, err error) {
+	resp, err := http.Get("https://nsddata.ru/login?url=https://nsddata.ru/ru")
 	if err != nil {
 		return
 	}
@@ -117,14 +121,22 @@ func getAuthToken() (tokenRef *string, cookies []*http.Cookie, err error) {
 		return
 	}
 
-	tokenSelection := doc.Find("meta[name='csrf-token']")
-	token, ok := tokenSelection.Attr("content")
+	tokenSelection := doc.Find("input[name='CSRF']")
+	token, ok := tokenSelection.Attr("value")
 	if !ok {
 		err = fmt.Errorf("token is not found")
 		return
 	}
 
+	authURLSelection := doc.Find("#Form1")
+	authURL, ok := authURLSelection.Attr("action")
+	if !ok {
+		err = fmt.Errorf("authentication url is not found")
+		return
+	}
+
 	tokenRef = &token
+	authURLRef = &authURL
 	cookies = resp.Cookies()
 
 	return
